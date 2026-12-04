@@ -1,61 +1,58 @@
 # APIGaze
 
-A Chromium DevTools extension for inspecting Fetch and XHR requests with a beautiful JSON tree view.
+[![Latest release](https://img.shields.io/github/v/release/vishwaashish/apigaze-extension?label=release)](https://github.com/vishwaashish/apigaze-extension/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A Chromium DevTools extension for inspecting Fetch and XHR requests with a JSON tree view.
 
 Works on Chrome, Edge, Brave, Opera, and other Chromium-based browsers.
 
 ## Features
 
-- **Real-time API inspection** - See all Fetch and XHR requests as they happen
-- **JSON tree view** - Expandable/collapsible JSON with syntax highlighting and hover effects
-- **Smart filtering** - Filter by HTTP method, status code range, and request type
-- **Quick search** - Search across URLs, paths, methods, and status codes
-- **Copy anywhere** - Copy values, objects, or property paths with right-click context menu
-- **Export options** - Export to HAR, JSON, or Markdown formats
-- **Privacy-focused** - Mask sensitive headers (Authorization, Cookie, etc.)
-- **Global variables** - Store JSON values as global variables in the console
-- **Persistent settings** - Your filters and preferences are saved locally
+- **Real-time API inspection** — Fetch and XHR as they happen
+- **JSON tree view** — Expand/collapse all, syntax highlighting, one-line previews
+- **Open in tab** — Open any JSON body in a full-page viewer (own expand state)
+- **Smart filtering** — Method, status range, and request type
+- **Quick search** — URLs, paths, methods, and status codes
+- **Copy anywhere** — Values, objects, or property paths via context menu
+- **Export** — HAR, JSON, or Markdown
+- **Privacy-focused** — Mask sensitive headers (Authorization, Cookie, etc.)
+- **Global variables** — Store a value as `window.temp1` in the page console
+- **Persistent settings** — Filters and view preferences stay local
 
 ## Installation
 
-### Load unpacked (for development)
+### From a release (recommended)
 
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/your-username/apigaze-extension.git
-   cd apigaze-extension
-   ```
+Builds are published on [GitHub Releases](https://github.com/vishwaashish/apigaze-extension/releases) — the `dist/` folder is not in git.
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Build the extension:
-   ```bash
-   npm run build
-   ```
-
-4. Open your browser and navigate to:
+1. Download `apigaze-extension-x.y.z.zip` from the [latest release](https://github.com/vishwaashish/apigaze-extension/releases/latest)
+2. Unzip it to a folder
+3. Open your browser extensions page:
    - Chrome: `chrome://extensions`
    - Edge: `edge://extensions`
    - Brave: `brave://extensions`
    - Opera: `opera://extensions`
+4. Enable **Developer mode**
+5. Click **Load unpacked** and select the unzipped folder
+6. Open any webpage → DevTools (F12) → **APIGaze** tab
 
-5. Enable **Developer mode** (toggle in the top-right corner)
+### Load unpacked (for development)
 
-6. Click **Load unpacked** and select the `dist` folder from this repository
+1. Clone and build:
+   ```bash
+   git clone https://github.com/vishwaashish/apigaze-extension.git
+   cd apigaze-extension
+   npm install
+   npm run build
+   ```
 
-7. Open any webpage, then open DevTools (F12 or Cmd+Option+I)
-
-8. Select the **APIGaze** tab in DevTools
-
-9. Trigger Fetch or XHR requests on the page (or reload a site that calls an API)
+2. Load the `dist` folder via **Load unpacked** (same extensions page steps as above)
 
 ### After rebuilding
 
-After making changes and running `npm run build` again:
-- Click the **Reload** button on the extension card in your browser's extensions page
+After `npm run build`:
+- Click **Reload** on the extension card
 - Close and reopen DevTools
 - You do not need to "Load unpacked" again
 
@@ -71,14 +68,14 @@ After making changes and running `npm run build` again:
 
 ### JSON inspection
 
-- Click on a request to expand it
-- Use the **JSON** tab for tree view with expand/collapse
-- Use the **RAW** tab for raw text
-- Right-click on any node for context menu:
-  - **Copy value** - Pretty-printed JSON
-  - **Copy object** - Minified JSON
-  - **Copy property path** - Path like `data.users[0].name`
-  - **Store as global variable** - Stores as `window.temp1` in console
+- Use the **JSON** tab for the tree view (**Expand all** / **Collapse all**)
+- Use the **RAW** tab for plain text
+- Click **Open** to view the same JSON in a new browser tab
+- Right-click a node:
+  - **Copy value** — pretty-printed JSON
+  - **Copy object** — object as JSON
+  - **Copy property path** — e.g. `data.users[0].name`
+  - **Store as global variable** — `window.temp1` in the page console
 
 ### Filtering
 
@@ -141,15 +138,32 @@ Works on all Chromium-based browsers:
 ## Development
 
 ```bash
-# Install dependencies
 npm install
-
-# Build for production
-npm run build
-
-# Type check only
-npm run build -- --noEmit
+npm run build          # output → dist/
+npm run typecheck
+npm run check          # self-check
+npm run release:local  # version check + build + zip (does not publish)
 ```
+
+## Releasing
+
+`dist/` is gitignored. Each version is a git tag; CI builds and attaches the zip.
+
+1. Set the **same** version in `package.json` and `public/manifest.json` (e.g. `0.2.0`)
+2. Commit on `main` and push
+3. Create and push an annotated tag:
+   ```bash
+   git tag -a v0.2.0 -m "v0.2.0"
+   git push origin v0.2.0
+   ```
+4. The [Release](https://github.com/vishwaashish/apigaze-extension/releases) workflow runs on the tag: version check → `npm run build` → zip → GitHub Release asset `apigaze-extension-0.2.0.zip`
+
+Rules:
+- Tag name is `v` + version (`v0.2.0`)
+- CI fails if the tag, `package.json`, and `manifest.json` disagree
+- Optional local dry-run: `npm run release:local` (writes the zip; does not publish)
+
+Check progress under **Actions**, then download from **Releases**.
 
 ## License
 
