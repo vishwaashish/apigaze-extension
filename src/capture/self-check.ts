@@ -12,10 +12,11 @@ import {
   formatEntireApi,
   formatFetch,
   formatUrl,
+  jsonPreview,
   toCleanTransaction,
 } from "../shared/formatters.ts";
 import { formatReplayFetch } from "../shared/replay.ts";
-import { formatBytes, queryFromHar, toApiTransaction } from "../shared/har.ts";
+import { formatBytes, pathParts, queryFromHar, toApiTransaction } from "../shared/har.ts";
 import { maskHeaders } from "../shared/mask.ts";
 import type { ApiTransaction } from "../shared/types.ts";
 
@@ -183,15 +184,14 @@ assert(
   matchesFilters(sample, "", "all", [], [], "api.example.com") === true,
   "domain filter should keep matching hosts",
 );
+const bodyHit = { ...sample, request: { ...sample.request, body: { email: "hidden-token" } } };
 assert(
-  matchesFilters(
-    { ...sample, request: { ...sample.request, body: { email: "hidden-token" } } },
-    "hidden-token",
-    "all",
-    [],
-    [],
-  ) === true,
+  matchesFilters(bodyHit, "hidden-token", "all", [], []) === true,
   "search should match request body text",
+);
+assert(
+  matchesFilters(bodyHit, "email", "all", [], []) === true,
+  "cached body search should match another term",
 );
 assert(
   matchesFilters(sample, "", "all", [], [], "", true) === false,
@@ -222,8 +222,41 @@ assert(
   "status desc should put 500 before 200",
 );
 assert(formatEntireApi(sample).includes('"method": "GET"'), "entire API copy should include the request");
-assert(formatCurl(sample).startsWith("curl -X GET"), "cURL should start with the method");
+assert(formatCurl(sample).startsWith("curl -X 'GET'"), "cURL should quote the method");
+assert(
+  formatCurl({ ...sample, request: { ...sample.request, method: "GET&true" } }).startsWith("curl -X 'GET&true'"),
+  "cURL should quote a method that contains shell metacharacters",
+);
 assert(formatFetch(sample).startsWith("fetch("), "fetch copy should be a fetch() call");
 assert(formatBytes(2048) === "2.0 kB" || formatBytes(2048).endsWith("kB"), "byte formatting should use kB");
+assert(
+  pathParts("/api/auth/session").dir === "/api/auth/" &&
+    pathParts("/api/auth/session").name === "session",
+  "path should split into directory and last segment",
+);
+assert(pathParts("/session").dir === "/" && pathParts("/session").name === "session", "single segment should keep the slash");
+assert(pathParts("/").dir === "" && pathParts("/").name === "/", "root path should stay intact");
+assert(pathParts("session").dir === "" && pathParts("session").name === "session", "bare name should have no dir");
+const previewText = (value: unknown) => jsonPreview(value).map((token) => token.text).join("");
+const previewBody = {
+  statusCode: 200,
+  data: [{ id: "6940024788aa2296330a47eb", firstName: "Ashish", lastName: "Vishwakarma", city: "Pune" }],
+  message: "User details fetched successfully",
+  success: true,
+};
+assert(
+  previewText(previewBody).startsWith('{statusCode: 200, data: [{id: "6940024788aa2296330a47eb", firstName: "Ashish"'),
+  "object preview should inline the first fields",
+);
+assert(previewText(previewBody).endsWith("…}"), "object preview should ellipsize and close");
+assert(
+  previewText(previewBody.data) === '[{id: "6940024788aa2296330a47eb", firstName: "Ashish", lastName: "Vishwakarma", city: "Pune"}]',
+  "array preview should stay on one line",
+);
+assert(previewText({ a: { b: { c: { d: 1 } } } }) === "{a: {b: {c: {…}}}}", "deeper objects should collapse");
+assert(
+  jsonPreview([{ id: "abc" }]).some((token) => token.kind === "key" && token.text === "id"),
+  "preview keys should keep the key color token",
+);
 
 console.log("self-check ok");

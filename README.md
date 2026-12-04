@@ -106,18 +106,18 @@ Click the **Export** dropdown to:
 | Manifest key | Why |
 | --- | --- |
 | `devtools_page` | Required to add a DevTools panel and use `chrome.devtools.network` |
-| `storage` | Saves mask, column visibility, and filter settings. API bodies are never persisted |
+| `storage` | Saves mask, filters, and view preferences. Opening JSON in a new tab keeps that body in session storage until the browser closes. Column visibility is not saved |
 | `clipboardWrite` | Copies JSON / cURL / Markdown from the panel |
 
 **No `host_permissions` and no `<all_urls>`** - This extension works entirely locally and does not access any external websites.
 
 ## Privacy
 
-- Captured traffic stays in memory in the DevTools page
+- The request list stays in memory in the DevTools page and is dropped when DevTools closes
+- Opening JSON in a new tab stores that body in `chrome.storage.session` until the browser session ends
 - Nothing is sent to an external server
 - No analytics or telemetry
-- API bodies are never persisted to storage
-- Only settings (filters, preferences) are saved locally
+- Local storage keeps settings only: mask, filters, the selected details tab, and the JSON or RAW choice
 
 ## Browser Compatibility
 

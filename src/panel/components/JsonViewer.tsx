@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { copyText } from "../../shared/clipboard";
-import { prettyJson } from "../../shared/formatters";
+import { PANEL_JSON_EXPANDED_KEY, JSON_VIEW_KEY, JSON_VIEWS } from "../../shared/constants";
+import { jsonPreview, prettyJson, type JsonToken } from "../../shared/formatters";
+import { openJsonTab } from "../../shared/openJson";
+import { useStorageFlag, useStoredString } from "../useStorageFlag";
 
 interface ContextMenu {
   x: number;
@@ -12,25 +15,53 @@ interface ContextMenu {
 export function JsonViewer({
   value,
   raw,
+  canOpen = true,
 }: {
   value?: unknown;
   raw?: string;
+  canOpen?: boolean;
 }) {
   const hasJson = value !== undefined;
   const hasRaw = raw !== undefined;
-  const [tab, setTab] = useState<"json" | "raw">(hasJson ? "json" : "raw");
+  const [storedView, setStoredView] = useStoredString(JSON_VIEW_KEY, JSON_VIEWS, "json");
+  const tab = hasJson ? storedView : "raw";
   const [copied, setCopied] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null);
+  const [expandAll, setExpandAll] = useStorageFlag(PANEL_JSON_EXPANDED_KEY, false);
+  const rawShown = useMemo(() => {
+    if (tab === "json" && hasJson) return "";
+    if (raw !== undefined) return raw;
+    return value === undefined ? "" : prettyJson(value);
+  }, [tab, hasJson, raw, value]);
+
+  useEffect(() => {
+    function handleClickOutside() {
+      closeContextMenu();
+    }
+    window.addEventListener("click", handleClickOutside);
+    return () => window.removeEventListener("click", handleClickOutside);
+  }, []);
 
   if (!hasJson && !hasRaw) return null;
 
-  const shown = tab === "json" && hasJson ? prettyJson(value) : (raw ?? prettyJson(value));
+  function textForCopy() {
+    if (tab === "json" && hasJson) return prettyJson(value);
+    return rawShown;
+  }
 
   async function copy() {
-    if (await copyText(shown ?? "")) {
+    if (await copyText(textForCopy())) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }
+  }
+
+  async function openTab() {
+    const ok = await openJsonTab(value, raw);
+    if (ok) return;
+    setOpenFailed(true);
+    window.setTimeout(() => setOpenFailed(false), 1500);
   }
 
   function handleContextMenu(event: React.MouseEvent, nodeValue: unknown, path: string) {
@@ -52,7 +83,7 @@ export function JsonViewer({
   }
 
   async function copyObject() {
-    if (contextMenu && await copyText(JSON.stringify(contextMenu.value))) {
+    if (contextMenu && await copyText(prettyJson(contextMenu.value))) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }
@@ -76,14 +107,6 @@ export function JsonViewer({
     closeContextMenu();
   }
 
-  useEffect(() => {
-    function handleClickOutside() {
-      closeContextMenu();
-    }
-    window.addEventListener("click", handleClickOutside);
-    return () => window.removeEventListener("click", handleClickOutside);
-  }, []);
-
   return (
     <div className="json-viewer" onContextMenu={closeContextMenu}>
       <div className="tab-row">
@@ -91,7 +114,7 @@ export function JsonViewer({
           <button
             type="button"
             className={tab === "json" ? "tab tab-active" : "tab"}
-            onClick={() => setTab("json")}
+            onClick={() => setStoredView("json")}
           >
             JSON
           </button>
@@ -100,21 +123,45 @@ export function JsonViewer({
           <button
             type="button"
             className={tab === "raw" ? "tab tab-active" : "tab"}
-            onClick={() => setTab("raw")}
+            onClick={() => setStoredView("raw")}
           >
             RAW
           </button>
         ) : null}
-        <button type="button" className="tab tab-right" onClick={() => void copy()}>
+        {hasJson && tab === "json" ? (
+          <button type="button" className="tab tab-right" onClick={() => setExpandAll(!expandAll)}>
+            {expandAll ? "Collapse all" : "Expand all"}
+          </button>
+        ) : null}
+        {canOpen && hasJson ? (
+          <button
+            type="button"
+            className={tab === "json" ? "tab" : "tab tab-right"}
+            onClick={() => void openTab()}
+          >
+            {openFailed ? "Couldn’t open" : "Open"}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={canOpen && hasJson ? "tab" : "tab tab-right"}
+          onClick={() => void copy()}
+        >
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
       {tab === "json" && hasJson ? (
         <div className="json-tree">
-          <JsonNode value={value} depth={0} path="" onContextMenu={handleContextMenu} />
+          <JsonNode
+            value={value}
+            depth={0}
+            path=""
+            expandAll={expandAll}
+            onContextMenu={handleContextMenu}
+          />
         </div>
       ) : (
-        <pre>{shown}</pre>
+        <pre>{rawShown}</pre>
       )}
       {contextMenu && (
         <div
@@ -137,28 +184,33 @@ function JsonNode({
   value,
   depth,
   path,
+  expandAll,
   onContextMenu,
 }: {
   name?: string;
   value: unknown;
   depth: number;
   path: string;
+  expandAll: boolean;
   onContextMenu: (event: React.MouseEvent, value: unknown, path: string) => void;
 }) {
-  const [open, setOpen] = useState(true);
-  const [hovered, setHovered] = useState(false);
+  const [open, setOpen] = useState(expandAll);
+  useEffect(() => {
+    setOpen(expandAll);
+  }, [expandAll]);
   const isObject = value !== null && typeof value === "object";
   const currentPath = name ? (path ? `${path}.${name}` : name) : path;
+  const preview = useMemo(() => (isObject ? jsonPreview(value) : []), [isObject, value]);
 
   if (!isObject) {
     return (
-      <div
-        className="json-line"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onContextMenu={(e) => onContextMenu(e, value, currentPath)}
-      >
-        {name !== undefined ? <span className="json-key">{name}: </span> : null}
+      <div className="json-line" onContextMenu={(e) => onContextMenu(e, value, currentPath)}>
+        {name !== undefined ? (
+          <>
+            <KeyName name={name} />
+            <span className="json-colon">:{"\u00A0"}</span>
+          </>
+        ) : null}
         <span className={`json-${value === null ? "null" : typeof value}`}>
           {JSON.stringify(value)}
         </span>
@@ -169,23 +221,28 @@ function JsonNode({
   const entries = Array.isArray(value)
     ? value.map((entry, index) => [String(index), entry] as const)
     : Object.entries(value);
-  const label = Array.isArray(value) ? `Array(${entries.length})` : `Object(${entries.length})`;
 
   return (
-    <div
-      className="json-line"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onContextMenu={(e) => onContextMenu(e, value, currentPath)}
-    >
-      <button
-        type="button"
-        className={`json-toggle ${hovered ? "json-toggle-hovered" : ""}`}
-        onClick={() => setOpen((current) => !current)}
-      >
-        {open ? "▼" : "▶"} {name ? `${name}: ` : ""}
-        {label}
-      </button>
+    <div className="json-line" onContextMenu={(e) => onContextMenu(e, value, currentPath)}>
+      <div className="json-head">
+        <button
+          type="button"
+          className="json-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <span className={open ? "json-caret json-caret-open" : "json-caret"} aria-hidden="true" />
+        </button>
+        {name !== undefined ? (
+          <>
+            <KeyName name={name} />
+            <span className="json-colon">:{"\u00A0"}</span>
+          </>
+        ) : null}
+        <span className={open ? "json-preview json-preview-plain" : "json-preview"}>
+          <PreviewTokens tokens={preview} />
+        </span>
+      </div>
       {open
         ? entries.map(([key, entry]) => (
             <div key={key} className="json-child">
@@ -194,11 +251,42 @@ function JsonNode({
                 value={entry}
                 depth={depth + 1}
                 path={currentPath}
+                expandAll={expandAll}
                 onContextMenu={onContextMenu}
               />
             </div>
           ))
         : null}
     </div>
+  );
+}
+
+function KeyName({ name }: { name: string }) {
+  return (
+    <span
+      className="json-key"
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        const range = document.createRange();
+        range.selectNodeContents(event.currentTarget);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }}
+    >
+      {name}
+    </span>
+  );
+}
+
+function PreviewTokens({ tokens }: { tokens: JsonToken[] }) {
+  return tokens.map((token, index) =>
+    token.kind === "text" ? (
+      <span key={index}>{token.text}</span>
+    ) : (
+      <span key={index} className={token.kind === "key" ? "json-key" : `json-${token.kind}`}>
+        {token.text}
+      </span>
+    ),
   );
 }

@@ -1,23 +1,35 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { copyText } from "../../shared/clipboard";
-import { prettyJson } from "../../shared/formatters";
+import { DETAILS_TAB_KEY } from "../../shared/constants";
 import { formatBytes, formatDuration } from "../../shared/har";
 import { maskTransaction } from "../../shared/mask";
 import type { ApiTransaction } from "../../shared/types";
+import { useStoredString } from "../useStorageFlag";
 import { CopyMenu } from "./CopyMenu";
 import { JsonViewer } from "./JsonViewer";
 
-type Tab = "request" | "response" | "headers" | "raw";
+const TABS = [
+  ["response", "Response"],
+  ["responseHeaders", "Response Headers"],
+  ["request", "Request"],
+  ["requestParams", "Request Params"],
+  ["requestHeaders", "Request Headers"],
+] as const;
 
-export function RequestDetails({
+type Tab = (typeof TABS)[number][0];
+const TAB_IDS = TABS.map(([id]) => id);
+
+export const RequestDetails = memo(function RequestDetails({
   item,
   mask,
 }: {
   item: ApiTransaction;
   mask: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("request");
+  const [tab, setTab] = useStoredString<Tab>(DETAILS_TAB_KEY, TAB_IDS, "response");
   const view = maskTransaction(item, mask);
+  const visible = TABS.filter(([id]) => tabHasContent(id, view));
+  const active = visible.some(([id]) => id === tab) ? tab : visible[0]?.[0];
 
   return (
     <section className="details">
@@ -50,37 +62,22 @@ export function RequestDetails({
         </div>
       </dl>
 
-      <div className="tab-row">
-        {(["request", "response", "headers", "raw"] as const).map((name) => (
-          <button
-            key={name}
-            type="button"
-            className={tab === name ? "tab tab-active" : "tab"}
-            onClick={() => setTab(name)}
-          >
-            {name[0].toUpperCase() + name.slice(1)}
-          </button>
-        ))}
-      </div>
-
-      {tab === "request" ? (
-        <>
-          {view.request.query ? (
-            <BodyBlock title="Query" value={view.request.query} empty="No query." />
-          ) : null}
-          <BodyBlock title="Request headers" value={view.request.headers} empty="No request headers." />
-          <BodyBlock
-            title="Request body"
-            value={view.request.body}
-            raw={view.request.bodyRaw}
-            unavailable={view.request.bodyUnavailable}
-            truncated={view.request.bodyTruncated}
-            empty="No request body."
-          />
-        </>
+      {visible.length > 0 ? (
+        <div className="tab-row">
+          {visible.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={active === id ? "tab tab-active" : "tab"}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       ) : null}
 
-      {tab === "response" ? (
+      {active === "response" ? (
         <BodyBlock
           title="Response body"
           value={view.response.body}
@@ -92,16 +89,46 @@ export function RequestDetails({
         />
       ) : null}
 
-      {tab === "headers" ? (
-        <>
-          <BodyBlock title="Request headers" value={view.request.headers} empty="No request headers." />
-          <BodyBlock title="Response headers" value={view.response.headers} empty="No response headers." />
-        </>
+      {active === "responseHeaders" ? (
+        <BodyBlock title="Response headers" value={view.response.headers} empty="No response headers." />
       ) : null}
 
-      {tab === "raw" ? <pre>{prettyJson(view)}</pre> : null}
+      {active === "request" ? (
+        <BodyBlock
+          title="Request body"
+          value={view.request.body}
+          raw={view.request.bodyRaw}
+          unavailable={view.request.bodyUnavailable}
+          truncated={view.request.bodyTruncated}
+          empty="No request body."
+        />
+      ) : null}
+
+      {active === "requestParams" ? (
+        <BodyBlock title="Request params" value={view.request.query} empty="No query." />
+      ) : null}
+
+      {active === "requestHeaders" ? (
+        <BodyBlock title="Request headers" value={view.request.headers} empty="No request headers." />
+      ) : null}
     </section>
   );
+});
+
+function tabHasContent(id: Tab, item: ApiTransaction) {
+  if (id === "response") return true;
+  if (id === "responseHeaders") return Object.keys(item.response.headers).length > 0;
+  if (id === "request") {
+    const body = item.request;
+    return (
+      body.body !== undefined ||
+      body.bodyRaw !== undefined ||
+      body.bodyUnavailable === true ||
+      body.bodyTruncated === true
+    );
+  }
+  if (id === "requestParams") return Object.keys(item.request.query ?? {}).length > 0;
+  return Object.keys(item.request.headers).length > 0;
 }
 
 function CopyUrlButton({ url }: { url: string }) {
@@ -166,7 +193,6 @@ function BodyBlock({
 
   return (
     <div className="details-block">
-      <h3>{title}</h3>
       {truncated && hasContent ? <p className="app-muted">Body truncated.</p> : null}
       {message ? <p className="app-muted">{message}</p> : null}
       {hasContent ? (

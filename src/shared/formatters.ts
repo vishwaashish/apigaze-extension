@@ -38,6 +38,88 @@ export function prettyJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+export type JsonToken = {
+  kind: "text" | "key" | "string" | "number" | "boolean" | "null";
+  text: string;
+};
+
+const PREVIEW_BUDGET = 120;
+const PREVIEW_STRING_CAP = 80;
+
+/** One-line DevTools-style preview. Stops after a short budget and closes brackets. */
+export function jsonPreview(value: unknown): JsonToken[] {
+  const tokens: JsonToken[] = [];
+  let used = 0;
+
+  function emit(kind: JsonToken["kind"], text: string) {
+    tokens.push({ kind, text });
+    used += text.length;
+  }
+
+  function write(current: unknown, depth: number): boolean {
+    if (current === null) {
+      emit("null", "null");
+      return used < PREVIEW_BUDGET;
+    }
+    switch (typeof current) {
+      case "string": {
+        const shown =
+          current.length > PREVIEW_STRING_CAP
+            ? `${current.slice(0, PREVIEW_STRING_CAP - 1)}…`
+            : current;
+        emit("string", JSON.stringify(shown));
+        return used < PREVIEW_BUDGET;
+      }
+      case "number":
+        emit("number", String(current));
+        return used < PREVIEW_BUDGET;
+      case "boolean":
+        emit("boolean", String(current));
+        return used < PREVIEW_BUDGET;
+      case "object":
+        break;
+      default:
+        emit("text", String(current));
+        return used < PREVIEW_BUDGET;
+    }
+
+    const isArray = Array.isArray(current);
+    if (depth >= 3) {
+      emit("text", isArray ? "[…]" : "{…}");
+      return used < PREVIEW_BUDGET;
+    }
+
+    const entries = isArray
+      ? current.map((entry, index) => [String(index), entry] as const)
+      : Object.entries(current);
+    const close = isArray ? "]" : "}";
+    emit("text", isArray ? "[" : "{");
+    for (let i = 0; i < entries.length; i++) {
+      if (i > 0 && used >= PREVIEW_BUDGET) {
+        emit("text", ", …");
+        emit("text", close);
+        return false;
+      }
+      if (i > 0) emit("text", ", ");
+      const [key, entry] = entries[i];
+      if (!isArray) {
+        emit("key", key);
+        emit("text", ": ");
+      }
+      if (!write(entry, depth + 1)) {
+        if (i < entries.length - 1) emit("text", ", …");
+        emit("text", close);
+        return false;
+      }
+    }
+    emit("text", close);
+    return true;
+  }
+
+  write(value, 0);
+  return tokens;
+}
+
 export function formatEntireApi(item: ApiTransaction, mask = false): string {
   return prettyJson(toCleanTransaction(item, mask));
 }
@@ -70,7 +152,7 @@ function requestBodyText(item: ApiTransaction): string | undefined {
 
 export function formatCurl(item: ApiTransaction, mask = false): string {
   const masked = maskTransaction(item, mask);
-  const parts = [`curl -X ${masked.request.method} ${shellEscape(masked.request.url)}`];
+  const parts = [`curl -X ${shellEscape(masked.request.method)} ${shellEscape(masked.request.url)}`];
   for (const [name, value] of Object.entries(masked.request.headers)) {
     if (skipCopyHeader(name)) continue;
     parts.push(`  -H ${shellEscape(`${name}: ${value}`)}`);

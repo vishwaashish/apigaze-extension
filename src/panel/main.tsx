@@ -6,6 +6,17 @@ import "./styles.css";
 
 watchDevtoolsTheme();
 
+chrome.runtime.onMessage.addListener((message: unknown) => {
+  if (!message || typeof message !== "object" || !("type" in message)) return;
+  if (message.type !== "apigaze-store-global" || !("value" in message) || typeof message.value !== "string") return;
+  try {
+    JSON.parse(message.value);
+  } catch {
+    return;
+  }
+  chrome.devtools?.inspectedWindow?.eval(`window.temp1 = ${message.value}`);
+});
+
 const root = document.getElementById("root");
 
 if (!root) {

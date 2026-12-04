@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { copyText } from "../shared/clipboard";
 import { matchesFilters, sortTransactions } from "../shared/filters";
 import { formatEntireApi } from "../shared/formatters";
-import { formatBytes, formatDuration, statusTone } from "../shared/har";
+import { formatBytes, formatDuration, pathParts, statusTone } from "../shared/har";
 import { RequestDetails } from "./components/RequestDetails";
 import { Toolbar } from "./components/Toolbar";
 import { useInspectorRequests } from "./useInspectorBridge";
@@ -199,7 +199,7 @@ export function App() {
                     <span className="request-url">
                       <span className="request-path">
                         <span className="request-method">{item.request.method}</span>
-                        <span className="request-api">{item.path}</span>
+                        <RequestPath path={item.path} />
                       </span>
                       <span className="request-host">{item.host}</span>
                     </span>
@@ -229,5 +229,15 @@ export function App() {
         </ul>
       )}
     </div>
+  );
+}
+
+function RequestPath({ path }: { path: string }) {
+  const { dir, name } = pathParts(path);
+  return (
+    <span className="request-api" title={path}>
+      {dir ? <span className="request-api-dir">{dir}</span> : null}
+      <span className="request-api-name">{name}</span>
+    </span>
   );
 }

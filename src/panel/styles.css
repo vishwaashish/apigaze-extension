@@ -60,10 +60,15 @@ body {
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .toolbar {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   padding: 6px 8px;
   background: var(--panel);
@@ -348,6 +353,7 @@ body {
 }
 
 .pause-banner {
+  flex-shrink: 0;
   margin: 0;
   padding: 6px 12px;
   background: var(--active);
@@ -387,7 +393,6 @@ body {
   gap: 8px;
 }
 
-.request-api,
 .request-host {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -395,7 +400,29 @@ body {
 }
 
 .request-api {
+  display: flex;
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  container-type: inline-size;
+  container-name: request-api;
+}
+
+.request-api-dir {
+  flex-shrink: 0;
+}
+
+.request-api-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container request-api (max-width: 320px) {
+  .request-api-dir {
+    display: none;
+  }
 }
 
 .request-host {
@@ -516,15 +543,6 @@ body {
   margin-bottom: 14px;
 }
 
-.details-block h3 {
-  margin: 0 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--muted);
-}
-
 .details pre,
 .json-viewer pre {
   margin: 0;
@@ -558,39 +576,101 @@ body {
 }
 
 .json-child {
-  margin-left: 16px;
+  margin-left: 0;
 }
 
 .json-line {
-  padding: 2px 4px;
+  position: relative;
+  padding: 2px 4px 2px 16px;
   border-radius: 6px;
   transition: background 0.15s ease;
   word-break: break-all;
   overflow-wrap: break-word;
 }
 
-/* .json-line:hover {
+.json-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  word-break: normal;
+  border-radius: 4px;
+}
+
+.json-head:hover,
+.json-line:not(:has(.json-head)):hover {
   background: var(--hover);
-} */
+}
+
+.json-head:hover {
+  margin-left: -16px;
+  padding-left: 16px;
+}
 
 .json-toggle {
+  position: absolute;
+  left: 2px;
+  top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
-  font: inherit;
-  padding: 0;
   cursor: pointer;
-  border-radius: 6px;
-  transition: background 0.15s ease;
 }
 
-.json-toggle-hovered {
-  background: var(--hover);
+.json-caret {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-color: transparent;
+}
+
+.json-caret-open {
+  border-width: 4px 3px 0;
+  border-top-color: var(--text);
+}
+
+.json-caret:not(.json-caret-open) {
+  border-width: 3px 0 3px 4px;
+  border-left-color: var(--text);
+}
+
+.json-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.json-preview-plain,
+.json-preview-plain .json-key,
+.json-preview-plain .json-string,
+.json-preview-plain .json-number,
+.json-preview-plain .json-boolean,
+.json-preview-plain .json-null {
+  color: var(--text);
+  font-weight: 400;
+  font-style: normal;
+}
+
+.json-colon {
+  flex-shrink: 0;
 }
 
 .json-key {
   color: var(--json-key);
   font-weight: 500;
+  flex-shrink: 0;
+  user-select: text;
+  cursor: text;
+  word-break: normal;
 }
 
 .json-string {

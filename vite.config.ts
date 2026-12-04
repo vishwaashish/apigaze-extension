@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         devtools: resolve(__dirname, "src/devtools/devtools.html"),
         panel: resolve(__dirname, "src/panel/index.html"),
+        viewer: resolve(__dirname, "src/viewer/index.html"),
         "service-worker": resolve(__dirname, "src/background/service-worker.ts"),
       },
       output: {

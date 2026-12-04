@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FILTERS_SETTING_KEY, SORT_KEYS, TYPE_FILTERS } from "../shared/types";
 import type { MethodFilter, SortDir, SortKey, StatusFilter, TypeFilter } from "../shared/types";
 
@@ -61,8 +61,27 @@ function toggleValue<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
 }
 
+const SEARCH_SAVE_DELAY = 300;
+
 export function useFilters() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const pendingSearch = useRef<Filters | null>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
+
+  function writeFilters(next: Filters) {
+    void chrome.storage?.local.set({ [FILTERS_SETTING_KEY]: next });
+  }
+
+  function cancelPendingSearch() {
+    window.clearTimeout(searchTimer.current);
+    pendingSearch.current = null;
+  }
+
+  function flushSearch() {
+    const pending = pendingSearch.current;
+    cancelPendingSearch();
+    if (pending) writeFilters(pending);
+  }
 
   useEffect(() => {
     if (!chrome.storage?.local) return;
@@ -82,14 +101,33 @@ export function useFilters() {
     });
   }, []);
 
+  useEffect(() => {
+    window.addEventListener("pagehide", flushSearch);
+    return () => {
+      window.removeEventListener("pagehide", flushSearch);
+      flushSearch();
+    };
+  }, []);
+
   function update(next: Filters) {
+    cancelPendingSearch();
     setFilters(next);
-    void chrome.storage?.local.set({ [FILTERS_SETTING_KEY]: next });
+    writeFilters(next);
+  }
+
+  function updateSearch(next: Filters) {
+    setFilters(next);
+    pendingSearch.current = next;
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      pendingSearch.current = null;
+      writeFilters(next);
+    }, SEARCH_SAVE_DELAY);
   }
 
   return {
     search: filters.search,
-    onSearch: (value: string) => update({ ...filters, search: value }),
+    onSearch: (value: string) => updateSearch({ ...filters, search: value }),
     type: filters.type,
     onType: (value: TypeFilter) => update({ ...filters, type: value }),
     status: filters.status,

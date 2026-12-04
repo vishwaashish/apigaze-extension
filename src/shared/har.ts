@@ -95,6 +95,16 @@ export function pathFromUrl(url: string): string {
   }
 }
 
+/** Directory prefix (with trailing slash) and final segment, for the narrow name column. */
+export function pathParts(path: string): { dir: string; name: string } {
+  const end = path.endsWith("/") ? path.length - 1 : path.length;
+  const slash = path.lastIndexOf("/", end - 1);
+  if (slash < 0) return { dir: "", name: path };
+  const name = path.slice(slash + 1);
+  if (!name) return { dir: "", name: path };
+  return { dir: path.slice(0, slash + 1), name };
+}
+
 export function hostFromUrl(url: string): string {
   try {
     return new URL(url).host;

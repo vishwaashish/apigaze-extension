@@ -36,18 +36,34 @@ function bodyHaystack(value?: unknown, raw?: string): string {
   }
 }
 
+// ponytail: one lowercased copy per captured transaction. Dropped when the transaction is. Upgrade path: skip the copy until search is used.
+const bodyTextCache = new WeakMap<ApiTransaction, { request: string; response: string }>();
+
+function bodyText(item: ApiTransaction) {
+  const cached = bodyTextCache.get(item);
+  if (cached) return cached;
+  const text = {
+    request: bodyHaystack(item.request.body, item.request.bodyRaw).toLowerCase(),
+    response: bodyHaystack(item.response.body, item.response.bodyRaw).toLowerCase(),
+  };
+  bodyTextCache.set(item, text);
+  return text;
+}
+
 export function matchesSearch(item: ApiTransaction, search: string): boolean {
   const q = search.trim().toLowerCase();
   if (!q) return true;
-  return (
+  if (
     item.request.url.toLowerCase().includes(q) ||
     item.path.toLowerCase().includes(q) ||
     item.host.toLowerCase().includes(q) ||
     item.request.method.toLowerCase().includes(q) ||
-    String(item.response.status).includes(q) ||
-    bodyHaystack(item.request.body, item.request.bodyRaw).toLowerCase().includes(q) ||
-    bodyHaystack(item.response.body, item.response.bodyRaw).toLowerCase().includes(q)
-  );
+    String(item.response.status).includes(q)
+  ) {
+    return true;
+  }
+  const bodies = bodyText(item);
+  return bodies.request.includes(q) || bodies.response.includes(q);
 }
 
 function statusClass(status: number): StatusFilter | null {
