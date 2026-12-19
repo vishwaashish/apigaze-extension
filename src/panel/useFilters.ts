@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { FILTERS_SETTING_KEY, SORT_KEYS, TYPE_FILTERS } from "../shared/types";
-import type { MethodFilter, SortDir, SortKey, StatusFilter, TypeFilter } from "../shared/types";
+import { FILTERS_SETTING_KEY, SEARCH_SCOPES, SORT_KEYS, STATUS_FILTERS, TYPE_FILTERS } from "../shared/types";
+import type { MethodFilter, SearchScope, SortDir, SortKey, StatusFilter, TypeFilter } from "../shared/types";
 
 interface Filters {
   search: string;
-  type: TypeFilter;
+  searchScope: SearchScope;
+  type: TypeFilter[];
   status: StatusFilter[];
   method: MethodFilter[];
   domain: string;
@@ -15,7 +16,8 @@ interface Filters {
 
 const DEFAULT_FILTERS: Filters = {
   search: "",
-  type: "all",
+  searchScope: "all",
+  type: [],
   status: [],
   method: [],
   domain: "",
@@ -24,7 +26,8 @@ const DEFAULT_FILTERS: Filters = {
   errorsOnly: false,
 };
 
-const STATUSES: StatusFilter[] = ["2xx", "4xx", "5xx"];
+const TYPES: TypeFilter[] = [...TYPE_FILTERS];
+const STATUSES: StatusFilter[] = [...STATUS_FILTERS];
 const METHODS: MethodFilter[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 function asList<T extends string>(value: unknown, allowed: T[]): T[] {
@@ -50,11 +53,17 @@ function parseSortDir(value: unknown): SortDir {
   return value === "desc" ? "desc" : "asc";
 }
 
-function parseType(value: unknown): TypeFilter {
-  if (typeof value === "string" && (TYPE_FILTERS as readonly string[]).includes(value)) {
-    return value as TypeFilter;
+function parseScope(value: unknown): SearchScope {
+  if (typeof value === "string" && (SEARCH_SCOPES as readonly string[]).includes(value)) {
+    return value as SearchScope;
   }
-  return DEFAULT_FILTERS.type;
+  return DEFAULT_FILTERS.searchScope;
+}
+
+function parseTypes(value: unknown): TypeFilter[] {
+  if (value === "fetch/xhr") return ["fetch", "xhr"];
+  if (value === "all") return [];
+  return asList(value, TYPES);
 }
 
 function toggleValue<T>(list: T[], value: T): T[] {
@@ -90,7 +99,8 @@ export function useFilters() {
       if (!saved) return;
       setFilters({
         search: typeof saved.search === "string" ? saved.search : DEFAULT_FILTERS.search,
-        type: parseType(saved.type),
+        searchScope: parseScope(saved.searchScope),
+        type: parseTypes(saved.type),
         status: asList(saved.status, STATUSES),
         method: asList(saved.method, METHODS),
         domain: parseDomain(saved.domain ?? (saved as { domains?: unknown }).domains),
@@ -128,8 +138,12 @@ export function useFilters() {
   return {
     search: filters.search,
     onSearch: (value: string) => updateSearch({ ...filters, search: value }),
+    searchScope: filters.searchScope,
+    onSearchScope: (value: SearchScope) => update({ ...filters, searchScope: value }),
     type: filters.type,
-    onType: (value: TypeFilter) => update({ ...filters, type: value }),
+    toggleType: (value: TypeFilter) =>
+      update({ ...filters, type: toggleValue(filters.type, value) }),
+    clearTypes: () => update({ ...filters, type: [] }),
     status: filters.status,
     toggleStatus: (value: StatusFilter) =>
       update({ ...filters, status: toggleValue(filters.status, value) }),
@@ -144,5 +158,6 @@ export function useFilters() {
     onSortDir: (value: SortDir) => update({ ...filters, sortDir: value }),
     errorsOnly: filters.errorsOnly,
     onErrorsOnly: (value: boolean) => update({ ...filters, errorsOnly: value }),
+    resetFilters: () => update(DEFAULT_FILTERS),
   };
 }

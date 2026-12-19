@@ -9,11 +9,15 @@ import {
 import {
   SORT_KEYS,
   SORT_LABELS,
+  SEARCH_SCOPE_LABELS,
+  SEARCH_SCOPES,
+  STATUS_FILTERS,
   TYPE_FILTER_LABELS,
   TYPE_FILTERS,
   type ApiTransaction,
   type ColumnKey,
   type MethodFilter,
+  type SearchScope,
   type SortDir,
   type SortKey,
   type StatusFilter,
@@ -21,14 +25,17 @@ import {
 } from "../../shared/types";
 import { COLUMN_LABELS, LOCKED_COLUMNS } from "../useColumnVisibility";
 
-const STATUSES: StatusFilter[] = ["2xx", "4xx", "5xx"];
+const STATUSES: readonly StatusFilter[] = STATUS_FILTERS;
 const COLUMN_KEYS: ColumnKey[] = ["url", "type", "status", "size", "duration"];
 
 export function Toolbar({
   search,
   onSearch,
+  searchScope,
+  onSearchScope,
   type,
-  onType,
+  toggleType,
+  clearTypes,
   status,
   toggleStatus,
   method,
@@ -50,14 +57,18 @@ export function Toolbar({
   onPreserve,
   errorsOnly,
   onErrorsOnly,
+  onResetFilters,
   items,
   totalCount,
   onClear,
 }: {
   search: string;
   onSearch: (value: string) => void;
-  type: TypeFilter;
-  onType: (value: TypeFilter) => void;
+  searchScope: SearchScope;
+  onSearchScope: (value: SearchScope) => void;
+  type: TypeFilter[];
+  toggleType: (value: TypeFilter) => void;
+  clearTypes: () => void;
   status: StatusFilter[];
   toggleStatus: (value: StatusFilter) => void;
   method: MethodFilter[];
@@ -79,6 +90,7 @@ export function Toolbar({
   onPreserve: (value: boolean) => void;
   errorsOnly: boolean;
   onErrorsOnly: (value: boolean) => void;
+  onResetFilters: () => void;
   items: ApiTransaction[];
   totalCount: number;
   onClear: () => void;
@@ -89,10 +101,11 @@ export function Toolbar({
   const rootRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const filtersActive =
-    type !== "all" ||
+    type.length > 0 ||
     status.length > 0 ||
     method.length > 0 ||
     Boolean(domain) ||
+    searchScope !== "all" ||
     sort !== "time" ||
     sortDir !== "asc" ||
     errorsOnly;
@@ -107,15 +120,36 @@ export function Toolbar({
         setExportOpen(false);
         setFiltersOpen(false);
         setSearchOpen(false);
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && key === "k") {
+        event.preventDefault();
+        onClear();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && key === "f") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setSearchOpen(true);
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (event.key === "/" && !target?.closest("input, textarea, select")) {
+        event.preventDefault();
+        setSearchOpen(true);
+        searchRef.current?.focus();
       }
     }
     document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
-  }, []);
+  }, [onClear]);
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
@@ -204,7 +238,7 @@ export function Toolbar({
           <button
             type="button"
             className={searchOpen || search.trim() ? "icon-btn icon-btn-active" : "icon-btn"}
-            data-tooltip="Search URL, path, headers-adjacent fields, and request or response body"
+            data-tooltip="Search URL, headers, or request and response bodies"
             aria-label="Search"
             onClick={() => {
               setSearchOpen((value) => !value);
@@ -274,14 +308,42 @@ export function Toolbar({
 
       {searchOpen ? (
         <div className="search-bar">
+          <select
+            className="toolbar-select search-scope"
+            data-tooltip="Choose where search looks"
+            aria-label="Search in"
+            value={searchScope}
+            onChange={(event) => onSearchScope(event.target.value as SearchScope)}
+          >
+            {SEARCH_SCOPES.map((value) => (
+              <option key={value} value={value}>
+                {SEARCH_SCOPE_LABELS[value]}
+              </option>
+            ))}
+          </select>
           <input
             ref={searchRef}
             className="search"
             type="search"
-            placeholder="URL, path, domain, method, status, or body text"
+            placeholder={
+              searchScope === "url"
+                ? "URL, path, domain, method, or status"
+                : searchScope === "headers"
+                  ? "Header name or value"
+                  : searchScope === "request"
+                    ? "Request body text"
+                    : searchScope === "response"
+                      ? "Response body text"
+                      : "URL, headers, method, status, or body text"
+            }
             value={search}
             onChange={(event) => onSearch(event.target.value)}
           />
+          {search.trim() ? (
+            <span className="search-count">
+              {items.length} found
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -290,13 +352,21 @@ export function Toolbar({
           <div className="filter-field filter-types">
             <span className="filter-label">Type</span>
             <div className="filter-group">
+              <button
+                type="button"
+                className={type.length === 0 ? "chip chip-active" : "chip"}
+                data-tooltip="Show all request types"
+                onClick={clearTypes}
+              >
+                All
+              </button>
               {TYPE_FILTERS.map((value) => (
                 <button
                   key={value}
                   type="button"
-                  className={type === value ? "chip chip-active" : "chip"}
-                  data-tooltip={value === "all" ? "Show all request types" : `Show ${TYPE_FILTER_LABELS[value]} only`}
-                  onClick={() => onType(value)}
+                  className={type.includes(value) ? "chip chip-active" : "chip"}
+                  data-tooltip={`Toggle ${TYPE_FILTER_LABELS[value]} requests`}
+                  onClick={() => toggleType(value)}
                 >
                   {TYPE_FILTER_LABELS[value]}
                 </button>
@@ -397,6 +467,19 @@ export function Toolbar({
               })}
             </div>
           </div>
+          {filtersActive || search ? (
+            <div className="filter-field">
+              <span className="filter-label">&nbsp;</span>
+              <button
+                type="button"
+                className="chip"
+                data-tooltip="Reset search and all filters"
+                onClick={onResetFilters}
+              >
+                Clear filters
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </header>

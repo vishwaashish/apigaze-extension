@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { copyText } from "../../shared/clipboard";
 import { PANEL_JSON_EXPANDED_KEY, JSON_VIEW_KEY, JSON_VIEWS } from "../../shared/constants";
+import { valueContains } from "../../shared/filters";
 import { jsonPreview, prettyJson, type JsonToken } from "../../shared/formatters";
 import { openJsonTab } from "../../shared/openJson";
 import { useStorageFlag, useStoredString } from "../useStorageFlag";
+import { Highlight } from "./Highlight";
 
 interface ContextMenu {
   x: number;
@@ -16,10 +18,12 @@ export function JsonViewer({
   value,
   raw,
   canOpen = true,
+  search = "",
 }: {
   value?: unknown;
   raw?: string;
   canOpen?: boolean;
+  search?: string;
 }) {
   const hasJson = value !== undefined;
   const hasRaw = raw !== undefined;
@@ -58,7 +62,7 @@ export function JsonViewer({
   }
 
   async function openTab() {
-    const ok = await openJsonTab(value, raw);
+    const ok = await openJsonTab(value, raw, search);
     if (ok) return;
     setOpenFailed(true);
     window.setTimeout(() => setOpenFailed(false), 1500);
@@ -157,11 +161,14 @@ export function JsonViewer({
             depth={0}
             path=""
             expandAll={expandAll}
+            search={search}
             onContextMenu={handleContextMenu}
           />
         </div>
       ) : (
-        <pre>{rawShown}</pre>
+        <pre>
+          <Highlight text={rawShown} query={search} />
+        </pre>
       )}
       {contextMenu && (
         <div
@@ -185,6 +192,7 @@ function JsonNode({
   depth,
   path,
   expandAll,
+  search,
   onContextMenu,
 }: {
   name?: string;
@@ -192,12 +200,14 @@ function JsonNode({
   depth: number;
   path: string;
   expandAll: boolean;
+  search: string;
   onContextMenu: (event: React.MouseEvent, value: unknown, path: string) => void;
 }) {
-  const [open, setOpen] = useState(expandAll);
+  const matched = valueContains(value, search) || (name?.toLowerCase().includes(search.trim().toLowerCase()) ?? false);
+  const [open, setOpen] = useState(expandAll || matched);
   useEffect(() => {
-    setOpen(expandAll);
-  }, [expandAll]);
+    setOpen(expandAll || matched);
+  }, [expandAll, matched]);
   const isObject = value !== null && typeof value === "object";
   const currentPath = name ? (path ? `${path}.${name}` : name) : path;
   const preview = useMemo(() => (isObject ? jsonPreview(value) : []), [isObject, value]);
@@ -207,12 +217,12 @@ function JsonNode({
       <div className="json-line" onContextMenu={(e) => onContextMenu(e, value, currentPath)}>
         {name !== undefined ? (
           <>
-            <KeyName name={name} />
+            <KeyName name={name} search={search} />
             <span className="json-colon">:{"\u00A0"}</span>
           </>
         ) : null}
         <span className={`json-${value === null ? "null" : typeof value}`}>
-          {JSON.stringify(value)}
+          <Highlight text={JSON.stringify(value)} query={search} />
         </span>
       </div>
     );
@@ -235,12 +245,12 @@ function JsonNode({
         </button>
         {name !== undefined ? (
           <>
-            <KeyName name={name} />
+            <KeyName name={name} search={search} />
             <span className="json-colon">:{"\u00A0"}</span>
           </>
         ) : null}
         <span className={open ? "json-preview json-preview-plain" : "json-preview"}>
-          <PreviewTokens tokens={preview} />
+          <PreviewTokens tokens={preview} search={search} />
         </span>
       </div>
       {open
@@ -252,6 +262,7 @@ function JsonNode({
                 depth={depth + 1}
                 path={currentPath}
                 expandAll={expandAll}
+                search={search}
                 onContextMenu={onContextMenu}
               />
             </div>
@@ -261,7 +272,7 @@ function JsonNode({
   );
 }
 
-function KeyName({ name }: { name: string }) {
+function KeyName({ name, search }: { name: string; search: string }) {
   return (
     <span
       className="json-key"
@@ -274,18 +285,20 @@ function KeyName({ name }: { name: string }) {
         selection?.addRange(range);
       }}
     >
-      {name}
+      <Highlight text={name} query={search} />
     </span>
   );
 }
 
-function PreviewTokens({ tokens }: { tokens: JsonToken[] }) {
+function PreviewTokens({ tokens, search }: { tokens: JsonToken[]; search: string }) {
   return tokens.map((token, index) =>
     token.kind === "text" ? (
-      <span key={index}>{token.text}</span>
+      <span key={index}>
+        <Highlight text={token.text} query={search} />
+      </span>
     ) : (
       <span key={index} className={token.kind === "key" ? "json-key" : `json-${token.kind}`}>
-        {token.text}
+        <Highlight text={token.text} query={search} />
       </span>
     ),
   );

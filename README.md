@@ -105,8 +105,10 @@ Click the **Export** dropdown to:
 | `devtools_page` | Required to add a DevTools panel and use `chrome.devtools.network` |
 | `storage` | Saves mask, filters, and view preferences. Opening JSON in a new tab keeps that body in session storage until the browser closes. Column visibility is not saved |
 | `clipboardWrite` | Copies JSON / cURL / Markdown from the panel |
+| `webRequest` | Shows requests as `pending` while they are in flight, and marks canceled or failed requests, for the inspected tab only |
+| `host_permissions: <all_urls>` | Required by `webRequest` to observe requests on any site. Chrome shows a "read and change all your data on all websites" warning on install. The extension only reads request metadata (URL, method, type, status, error) for tabs with APIGaze open |
 
-**No `host_permissions` and no `<all_urls>`** - This extension works entirely locally and does not access any external websites.
+**No external requests** - This extension works entirely locally and does not send any data to external websites.
 
 ## Privacy
 
@@ -147,23 +149,7 @@ npm run release:local  # version check + build + zip (does not publish)
 
 ## Releasing
 
-`dist/` is gitignored. Each version is a git tag; CI builds and attaches the zip.
-
-1. Set the **same** version in `package.json` and `public/manifest.json` (e.g. `0.2.0`)
-2. Commit on `main` and push
-3. Create and push an annotated tag:
-   ```bash
-   git tag -a v0.2.0 -m "v0.2.0"
-   git push origin v0.2.0
-   ```
-4. The [Release](https://github.com/vishwaashish/apigaze-extension/releases) workflow runs on the tag: version check → `npm run build` → zip → GitHub Release asset `apigaze-extension-0.2.0.zip`
-
-Rules:
-- Tag name is `v` + version (`v0.2.0`)
-- CI fails if the tag, `package.json`, and `manifest.json` disagree
-- Optional local dry-run: `npm run release:local` (writes the zip; does not publish)
-
-Check progress under **Actions**, then download from **Releases**.
+See [RELEASING.md](RELEASING.md) for the release checklist.
 
 ## License
 

@@ -203,9 +203,25 @@ body {
 }
 
 .search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   padding: 8px 2px 2px;
   border-top: 1px solid var(--border);
   margin-top: 6px;
+}
+
+.search-scope {
+  flex: 0 1 132px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.search-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .filter-label {
@@ -231,15 +247,34 @@ body {
   font: inherit;
 }
 
+.toolbar-select.search-scope {
+  min-width: 0;
+}
+
 .search {
-  flex: 1;
-  min-width: 140px;
-  width: 100%;
+  flex: 1 1 140px;
+  min-width: 0;
+  width: auto;
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   color: inherit;
+}
+
+@media (max-width: 360px) {
+  .search-scope,
+  .search {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+.search-hit {
+  background: var(--json-number);
+  color: #202124;
+  border-radius: 2px;
+  padding: 0 1px;
 }
 
 .chip,
@@ -393,6 +428,10 @@ body {
   gap: 8px;
 }
 
+.request-path-error {
+  color: #f28b82;
+}
+
 .request-host {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -417,6 +456,16 @@ body {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.request-api-query {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.request-path-error .request-api-query {
+  color: inherit;
+  opacity: 0.75;
 }
 
 @container request-api (max-width: 320px) {
@@ -565,14 +614,18 @@ body {
   margin-left: auto;
 }
 
+.json-tree,
+.json-viewer pre {
+  overflow: auto;
+  max-height: 500px;
+}
+
 .json-tree {
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   line-height: 1.2;
-  overflow: auto;
-  max-height: 500px;
 }
 
 .json-child {

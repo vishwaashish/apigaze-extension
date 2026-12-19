@@ -24,6 +24,7 @@ export interface ApiTransaction {
   path: string;
   host: string;
   resourceType: ResourceType;
+  pending?: boolean;
   request: {
     url: string;
     method: string;
@@ -37,6 +38,7 @@ export interface ApiTransaction {
   response: {
     status: number;
     statusText?: string;
+    error?: string;
     headers: Record<string, string>;
     contentType?: string;
     body?: unknown;
@@ -91,13 +93,34 @@ export interface InspectorBridge {
 }
 
 export const INSPECTOR_BRIDGE_KEY = "__API_INSPECTOR__";
+export const DEVTOOLS_PORT_NAME = "apigaze-devtools";
 export const MASK_SETTING_KEY = "maskSensitiveHeaders";
+
+export type WebRequestEvent =
+  | {
+      type: "requestStarted";
+      requestId: string;
+      url: string;
+      method: string;
+      resourceType: string;
+      timeStamp: number;
+    }
+  | {
+      type: "requestFailed";
+      requestId: string;
+      timeStamp: number;
+      error: string;
+    }
+  | {
+      type: "requestCompleted";
+      requestId: string;
+      timeStamp: number;
+      statusCode: number;
+    };
 export const PRESERVE_SETTING_KEY = "preserveLog";
 export const FILTERS_SETTING_KEY = "apiInspectorFilters";
 
 export const TYPE_FILTERS = [
-  "all",
-  "fetch/xhr",
   "fetch",
   "xhr",
   "doc",
@@ -115,8 +138,6 @@ export const TYPE_FILTERS = [
 export type TypeFilter = (typeof TYPE_FILTERS)[number];
 
 export const TYPE_FILTER_LABELS: Record<TypeFilter, string> = {
-  all: "All",
-  "fetch/xhr": "Fetch/XHR",
   fetch: "Fetch",
   xhr: "XHR",
   doc: "Doc",
@@ -131,9 +152,20 @@ export const TYPE_FILTER_LABELS: Record<TypeFilter, string> = {
   other: "Other",
 };
 
-export type StatusFilter = "2xx" | "4xx" | "5xx";
+export const STATUS_FILTERS = ["2xx", "3xx", "4xx", "5xx", "failed"] as const;
+export type StatusFilter = (typeof STATUS_FILTERS)[number];
 export type MethodFilter = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ColumnKey = "type" | "url" | "status" | "size" | "duration";
+
+export const SEARCH_SCOPES = ["all", "url", "headers", "request", "response"] as const;
+export type SearchScope = (typeof SEARCH_SCOPES)[number];
+export const SEARCH_SCOPE_LABELS: Record<SearchScope, string> = {
+  all: "All",
+  url: "URL",
+  headers: "Headers",
+  request: "Request body",
+  response: "Response body",
+};
 
 export const SORT_KEYS = ["time", "method", "path", "type", "status", "size", "duration"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];

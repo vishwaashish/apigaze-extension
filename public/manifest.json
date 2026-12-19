@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "APIGaze",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inspect network requests in DevTools and copy request plus response data. Works on Chrome, Edge, and other Chromium browsers.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -14,5 +14,6 @@
     "service_worker": "service-worker.js",
     "type": "module"
   },
-  "permissions": ["storage", "clipboardWrite"]
+  "permissions": ["storage", "clipboardWrite", "webRequest"],
+  "host_permissions": ["<all_urls>"]
 }

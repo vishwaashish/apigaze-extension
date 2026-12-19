@@ -21,6 +21,7 @@ export interface HarEntryLike {
   response: {
     status: number;
     statusText?: string;
+    _error?: string;
     headers?: HarNameValue[];
     bodySize?: number;
     content?: {
@@ -55,6 +56,13 @@ const RESOURCE_TYPES: ResourceType[] = [
 export function resourceTypeOf(entry: HarEntryLike): ResourceType {
   const type = entry._resourceType;
   return type && RESOURCE_TYPES.includes(type as ResourceType) ? (type as ResourceType) : "other";
+}
+
+export function webRequestResourceType(type: string): ResourceType {
+  if (type === "xmlhttprequest") return "fetch";
+  if (type === "main_frame" || type === "sub_frame") return "document";
+  if (type === "csp_report") return "csp-report";
+  return RESOURCE_TYPES.includes(type as ResourceType) ? (type as ResourceType) : "other";
 }
 
 export function headersFromHar(
@@ -92,6 +100,15 @@ export function pathFromUrl(url: string): string {
     return new URL(url).pathname || "/";
   } catch {
     return url;
+  }
+}
+
+export function queryStringFromUrl(url: string): string {
+  try {
+    return new URL(url).search;
+  } catch {
+    const idx = url.indexOf("?");
+    return idx >= 0 ? url.slice(idx) : "";
   }
 }
 
@@ -142,6 +159,7 @@ export function toApiTransaction(entry: HarEntryLike, id: string): ApiTransactio
     response: {
       status: entry.response.status,
       statusText: entry.response.statusText,
+      ...(entry.response._error ? { error: entry.response._error } : {}),
       headers: responseHeaders,
       contentType:
         entry.response.content?.mimeType ||
@@ -157,17 +175,44 @@ export function toApiTransaction(entry: HarEntryLike, id: string): ApiTransactio
   };
 }
 
-export function statusTone(status: number): "success" | "redirect" | "client" | "server" | "other" {
+export function isErrorStatus(status: number, pending = false): boolean {
+  if (pending) return false;
+  return status === 0 || status >= 400;
+}
+
+export function formatStatus(status: number, error?: string, pending = false): string {
+  if (pending) return "pending";
+  if (status !== 0) return String(status);
+  if (error === "net::ERR_ABORTED") return "canceled";
+  if (error?.startsWith("net::ERR_BLOCKED_")) return "blocked";
+  return "failed";
+}
+
+export function statusTone(
+  status: number,
+  pending = false,
+): "success" | "redirect" | "client" | "server" | "other" {
+  if (pending) return "other";
+  if (status === 0 || status >= 500) return "server";
   if (status >= 200 && status < 300) return "success";
   if (status >= 300 && status < 400) return "redirect";
   if (status >= 400 && status < 500) return "client";
-  if (status >= 500) return "server";
   return "other";
 }
 
 export function formatDuration(duration?: number): string {
   if (duration === undefined) return "—";
   return `${Math.round(duration)}ms`;
+}
+
+export function formatTime(timestamp?: number): string {
+  if (timestamp === undefined || !Number.isFinite(timestamp)) return "—";
+  return new Date(timestamp).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    fractionalSecondDigits: 3,
+  });
 }
 
 export function formatBytes(size?: number): string {

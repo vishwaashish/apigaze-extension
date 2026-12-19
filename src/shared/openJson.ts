@@ -17,10 +17,10 @@ async function tabInsertIndex(): Promise<{ index?: number; windowId?: number }> 
   return {};
 }
 
-export async function openJsonTab(value: unknown, raw?: string): Promise<boolean> {
+export async function openJsonTab(value: unknown, raw?: string, search?: string): Promise<boolean> {
   const id = crypto.randomUUID();
   try {
-    await chrome.storage.session.set({ [PREFIX + id]: { value, raw } });
+    await chrome.storage.session.set({ [PREFIX + id]: { value, raw, search } });
     const place = await tabInsertIndex();
     await chrome.tabs.create({
       url: chrome.runtime.getURL(`src/viewer/index.html?id=${encodeURIComponent(id)}`),
@@ -32,10 +32,12 @@ export async function openJsonTab(value: unknown, raw?: string): Promise<boolean
   }
 }
 
-export async function readJsonTab(id: string): Promise<{ value: unknown; raw?: string } | undefined> {
+export async function readJsonTab(
+  id: string,
+): Promise<{ value: unknown; raw?: string; search?: string } | undefined> {
   const key = PREFIX + id;
   const stored = await chrome.storage.session.get(key);
-  const entry = stored[key] as { value?: unknown; raw?: string } | undefined;
+  const entry = stored[key] as { value?: unknown; raw?: string; search?: string } | undefined;
   if (!entry || !("value" in entry)) return undefined;
-  return { value: entry.value, raw: entry.raw };
+  return { value: entry.value, raw: entry.raw, search: entry.search };
 }

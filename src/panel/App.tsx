@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { copyText } from "../shared/clipboard";
 import { matchesFilters, sortTransactions } from "../shared/filters";
 import { formatEntireApi } from "../shared/formatters";
-import { formatBytes, formatDuration, pathParts, statusTone } from "../shared/har";
+import { formatBytes, formatDuration, formatStatus, isErrorStatus, pathParts, queryStringFromUrl, statusTone } from "../shared/har";
+import { Highlight } from "./components/Highlight";
 import { RequestDetails } from "./components/RequestDetails";
 import { Toolbar } from "./components/Toolbar";
 import { useInspectorRequests } from "./useInspectorBridge";
@@ -41,6 +42,7 @@ export function App() {
             filters.method,
             filters.domain,
             filters.errorsOnly,
+            filters.searchScope,
           ),
         ),
         filters.sort,
@@ -49,6 +51,7 @@ export function App() {
     [
       items,
       filters.search,
+      filters.searchScope,
       filters.type,
       filters.status,
       filters.method,
@@ -124,8 +127,11 @@ export function App() {
       <Toolbar
         search={filters.search}
         onSearch={filters.onSearch}
+        searchScope={filters.searchScope}
+        onSearchScope={filters.onSearchScope}
         type={filters.type}
-        onType={filters.onType}
+        toggleType={filters.toggleType}
+        clearTypes={filters.clearTypes}
         status={filters.status}
         toggleStatus={filters.toggleStatus}
         method={filters.method}
@@ -147,6 +153,7 @@ export function App() {
         onPreserve={setPreserve}
         errorsOnly={filters.errorsOnly}
         onErrorsOnly={filters.onErrorsOnly}
+        onResetFilters={filters.resetFilters}
         items={visible}
         totalCount={items.length}
         onClear={() => {
@@ -167,12 +174,17 @@ export function App() {
       ) : visible.length === 0 ? (
         <main className="app-empty">
           <p>No requests match the current search or filters.</p>
+          <button type="button" className="chip" onClick={filters.resetFilters}>
+            Clear filters
+          </button>
         </main>
       ) : (
         <ul className="request-list">
           {visible.map((item) => {
             const open = openId === item.id;
             const focused = focusedId === item.id;
+            const rowQuery =
+              filters.searchScope === "all" || filters.searchScope === "url" ? filters.search : "";
             return (
               <li
                 key={item.id}
@@ -197,19 +209,38 @@ export function App() {
                 >
                   {isVisible("url") && (
                     <span className="request-url">
-                      <span className="request-path">
-                        <span className="request-method">{item.request.method}</span>
-                        <RequestPath path={item.path} />
+                      <span
+                        className={[
+                          "request-path",
+                          isErrorStatus(item.response.status, item.pending)
+                            ? "request-path-error"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        <span className="request-method">
+                          <Highlight text={item.request.method} query={rowQuery} />
+                        </span>
+                        <RequestPath path={item.path} url={item.request.url} query={rowQuery} />
                       </span>
-                      <span className="request-host">{item.host}</span>
+                      <span className="request-host">
+                        <Highlight text={item.host} query={rowQuery} />
+                      </span>
                     </span>
                   )}
                   {isVisible("type") && (
                     <span className="request-type">{item.resourceType}</span>
                   )}
                   {isVisible("status") && (
-                    <span className={`request-status status-${statusTone(item.response.status)}`}>
-                      {item.response.status}
+                    <span
+                      className={`request-status status-${statusTone(item.response.status, item.pending)}`}
+                      title={item.response.error || item.response.statusText || undefined}
+                    >
+                      <Highlight
+                        text={formatStatus(item.response.status, item.response.error, item.pending)}
+                        query={rowQuery}
+                      />
                     </span>
                   )}
                   {isVisible("size") && (
@@ -222,7 +253,14 @@ export function App() {
                   )}
                   <span className="request-caret">{open ? "▼" : "▶"}</span>
                 </button>
-                {open ? <RequestDetails item={item} mask={mask} /> : null}
+                {open ? (
+                  <RequestDetails
+                    item={item}
+                    mask={mask}
+                    search={filters.search}
+                    searchScope={filters.searchScope}
+                  />
+                ) : null}
               </li>
             );
           })}
@@ -232,12 +270,33 @@ export function App() {
   );
 }
 
-function RequestPath({ path }: { path: string }) {
+function RequestPath({
+  path,
+  url,
+  query,
+}: {
+  path: string;
+  url: string;
+  query: string;
+}) {
   const { dir, name } = pathParts(path);
+  const search = queryStringFromUrl(url);
   return (
-    <span className="request-api" title={path}>
-      {dir ? <span className="request-api-dir">{dir}</span> : null}
-      <span className="request-api-name">{name}</span>
+    <span className="request-api" title={`${path}${search}`}>
+      {dir ? (
+        <span className="request-api-dir">
+          <Highlight text={dir} query={query} />
+        </span>
+      ) : null}
+      <span className="request-api-name">
+        <Highlight text={name} query={query} />
+        {search ? (
+          <span className="request-api-query">
+            <Highlight text={search} query={query} />
+          </span>
+        ) : null}
+      </span>
     </span>
   );
 }
+

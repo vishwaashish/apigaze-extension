@@ -1,11 +1,12 @@
 import { memo, useState } from "react";
 import { copyText } from "../../shared/clipboard";
 import { DETAILS_TAB_KEY } from "../../shared/constants";
-import { formatBytes, formatDuration } from "../../shared/har";
+import { formatBytes, formatDuration, formatStatus, formatTime } from "../../shared/har";
 import { maskTransaction } from "../../shared/mask";
-import type { ApiTransaction } from "../../shared/types";
+import type { ApiTransaction, SearchScope } from "../../shared/types";
 import { useStoredString } from "../useStorageFlag";
 import { CopyMenu } from "./CopyMenu";
+import { Highlight } from "./Highlight";
 import { JsonViewer } from "./JsonViewer";
 
 const TABS = [
@@ -22,20 +23,30 @@ const TAB_IDS = TABS.map(([id]) => id);
 export const RequestDetails = memo(function RequestDetails({
   item,
   mask,
+  search,
+  searchScope,
 }: {
   item: ApiTransaction;
   mask: boolean;
+  search: string;
+  searchScope: SearchScope;
 }) {
   const [tab, setTab] = useStoredString<Tab>(DETAILS_TAB_KEY, TAB_IDS, "response");
   const view = maskTransaction(item, mask);
   const visible = TABS.filter(([id]) => tabHasContent(id, view));
   const active = visible.some(([id]) => id === tab) ? tab : visible[0]?.[0];
+  const urlQuery = searchScope === "all" || searchScope === "url" ? search : "";
+  const headerQuery = searchScope === "all" || searchScope === "headers" ? search : "";
+  const requestQuery = searchScope === "all" || searchScope === "request" ? search : "";
+  const responseQuery = searchScope === "all" || searchScope === "response" ? search : "";
 
   return (
     <section className="details">
       <div className="details-head">
         <div className="details-url">
-          <h2>{view.request.url}</h2>
+          <h2>
+            <Highlight text={view.request.url} query={urlQuery} />
+          </h2>
           <CopyUrlButton url={view.request.url} />
         </div>
         <CopyMenu item={item} mask={mask} />
@@ -43,18 +54,41 @@ export const RequestDetails = memo(function RequestDetails({
       <dl className="details-meta">
         <div>
           <dt>Method</dt>
-          <dd>{view.request.method}</dd>
+          <dd>
+            <Highlight text={view.request.method} query={urlQuery} />
+          </dd>
         </div>
         <div>
           <dt>Status</dt>
           <dd>
-            {view.response.status}
-            {view.response.statusText ? ` ${view.response.statusText}` : ""}
+            <Highlight
+              text={formatStatus(view.response.status, view.response.error, view.pending)}
+              query={urlQuery}
+            />
+            {view.pending
+              ? ""
+              : view.response.status === 0
+                ? view.response.error
+                  ? (
+                    <>
+                      {" ("}
+                      <Highlight text={view.response.error} query={urlQuery} />
+                      {")"}
+                    </>
+                  )
+                  : ""
+                : view.response.statusText
+                  ? ` ${view.response.statusText}`
+                  : ""}
           </dd>
         </div>
         <div>
           <dt>Duration</dt>
           <dd>{formatDuration(view.timing?.duration)}</dd>
+        </div>
+        <div>
+          <dt>Time</dt>
+          <dd>{formatTime(view.timing?.startedAt)}</dd>
         </div>
         <div>
           <dt>Size</dt>
@@ -86,11 +120,12 @@ export const RequestDetails = memo(function RequestDetails({
           truncated={view.response.bodyTruncated}
           binary={view.response.bodyBinary}
           empty="No response body."
+          search={responseQuery}
         />
       ) : null}
 
       {active === "responseHeaders" ? (
-        <BodyBlock title="Response headers" value={view.response.headers} empty="No response headers." />
+        <BodyBlock title="Response headers" value={view.response.headers} empty="No response headers." search={headerQuery} />
       ) : null}
 
       {active === "request" ? (
@@ -101,15 +136,16 @@ export const RequestDetails = memo(function RequestDetails({
           unavailable={view.request.bodyUnavailable}
           truncated={view.request.bodyTruncated}
           empty="No request body."
+          search={requestQuery}
         />
       ) : null}
 
       {active === "requestParams" ? (
-        <BodyBlock title="Request params" value={view.request.query} empty="No query." />
+        <BodyBlock title="Request params" value={view.request.query} empty="No query." search={urlQuery} />
       ) : null}
 
       {active === "requestHeaders" ? (
-        <BodyBlock title="Request headers" value={view.request.headers} empty="No request headers." />
+        <BodyBlock title="Request headers" value={view.request.headers} empty="No request headers." search={headerQuery} />
       ) : null}
     </section>
   );
@@ -170,6 +206,7 @@ function BodyBlock({
   truncated,
   binary,
   empty,
+  search,
 }: {
   title: string;
   value?: unknown;
@@ -178,6 +215,7 @@ function BodyBlock({
   truncated?: boolean;
   binary?: boolean;
   empty: string;
+  search: string;
 }) {
   let message: string | undefined;
   if (binary) message = "Binary / unsupported response body";
@@ -196,7 +234,7 @@ function BodyBlock({
       {truncated && hasContent ? <p className="app-muted">Body truncated.</p> : null}
       {message ? <p className="app-muted">{message}</p> : null}
       {hasContent ? (
-        <JsonViewer value={value} raw={raw} />
+        <JsonViewer value={value} raw={raw} search={search} />
       ) : !message ? (
         <p className="app-muted">{empty}</p>
       ) : null}

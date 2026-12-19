@@ -1,6 +1,6 @@
 {
   "name": "apigaze-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "APIGaze - Chromium DevTools extension for inspecting Fetch and XHR requests with a beautiful JSON tree view. Works on Chrome, Edge, and other Chromium browsers.",

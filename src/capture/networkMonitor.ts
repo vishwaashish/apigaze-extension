@@ -26,6 +26,11 @@ export async function captureTransaction(
 ): Promise<ApiTransaction> {
   const transaction = toApiTransaction(entry, id);
 
+  if (entry.response.status === 0) {
+    transaction.response.bodyUnavailable = true;
+    return transaction;
+  }
+
   const size = responseSize(
     entry.response.content?.size,
     entry.response.bodySize,

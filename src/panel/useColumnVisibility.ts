@@ -22,7 +22,7 @@ export const LOCKED_COLUMNS: ColumnKey[] = ["url"];
 const WIDTHS: Record<ColumnKey, string> = {
   url: "minmax(0, 1fr)",
   type: "72px",
-  status: "40px",
+  status: "56px",
   size: "56px",
   duration: "56px",
 };
